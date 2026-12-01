@@ -40,6 +40,12 @@ public class AdminSalesController {
 		return saleService.list(from, to, jwt.getSubject());
 	}
 
+	/** Usuarios que pueden figurar como vendedor (para elegirlo al registrar y filtrar). Solo ADMIN y STAFF. */
+	@GetMapping("/sellers")
+	public List<SaleResponse.Seller> sellers() {
+		return saleService.sellers();
+	}
+
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	public SaleResponse create(@Valid @RequestBody SaleRequest request, @AuthenticationPrincipal Jwt jwt) {

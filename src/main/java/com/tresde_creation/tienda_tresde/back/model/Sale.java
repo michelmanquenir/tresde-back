@@ -67,6 +67,10 @@ public class Sale {
 	@Column(name = "sold_by_name")
 	private String soldByName;
 
+	/** CASH, TRANSFER o CARD (null en ventas antiguas). */
+	@Column(name = "payment_method")
+	private String paymentMethod;
+
 	@Column(name = "created_at")
 	private Instant createdAt;
 
@@ -117,6 +121,8 @@ public class Sale {
 	public Instant getCreatedAt() { return createdAt; }
 	public String getSoldBy() { return soldBy; }
 	public String getSoldByName() { return soldByName; }
+	public String getPaymentMethod() { return paymentMethod; }
+	public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
 
 	public void setSoldBy(User user) {
 		this.soldBy = user == null ? null : user.getUsername();

@@ -57,8 +57,8 @@ public class SaleService {
 	}
 
 	/**
-	 * username: quien registra la venta. Un vendedor solo vende productos publicados, a precio de
-	 * catálogo y con la fecha de hoy (no puede cambiar precio ni fecha).
+	 * username: quien registra la venta. Un vendedor solo vende productos publicados, con la fecha
+	 * de hoy y a precio de catálogo o mayor (no puede hacer descuentos).
 	 */
 	@Transactional
 	public SaleResponse create(SaleRequest req, String username) {
@@ -76,6 +76,11 @@ public class SaleService {
 		if (req.soldAt() != null && req.soldAt().isAfter(Instant.now().plusSeconds(24 * 3600))) {
 			throw ApiException.badRequest("La fecha de la venta no puede ser futura.");
 		}
+		// El vendedor puede cobrar más (a veces varía el producto), pero no hacer descuentos
+		if (seller && req.unitPrice() != null && req.unitPrice() < product.getPrice()) {
+			String message = "No puedes vender bajo el precio de catálogo ($" + product.getPrice() + ").";
+			throw new ApiException(HttpStatus.BAD_REQUEST, message, java.util.Map.of("unitPrice", message));
+		}
 		CostSettings settings = costSettings.findById(CostSettings.SINGLETON_ID).orElse(null);
 
 		Sale s = new Sale();
@@ -84,7 +89,7 @@ public class SaleService {
 		s.setCategory(product.getCategory());
 		s.setColor(blankToNull(req.color()) == null ? null : req.color().toLowerCase());
 		s.setQuantity(req.quantity());
-		s.setUnitPrice(!seller && req.unitPrice() != null ? req.unitPrice() : product.getPrice());
+		s.setUnitPrice(req.unitPrice() != null ? req.unitPrice() : product.getPrice());
 		s.setCost(settings == null ? null : unitCost(product, settings, accessoryService::costs));
 		s.setReservePercent(settings == null ? 0 : settings.getMachineReservePercent());
 		s.setStockDiscounted(true);
@@ -92,7 +97,8 @@ public class SaleService {
 		s.setCustomer(blankToNull(req.customer()));
 		s.setNote(blankToNull(req.note()));
 		s.setSoldAt(seller ? null : req.soldAt()); // null = ahora
-		s.setSoldBy(me);
+		s.setSoldBy(seller ? me : sellerOf(req.soldBy(), me));
+		s.setPaymentMethod(req.paymentMethod());
 		product.setStock(product.getStock() - req.quantity());
 		Sale saved = sales.save(s);
 		return seller ? toSellerResponse(saved) : toResponse(saved);
@@ -122,6 +128,29 @@ public class SaleService {
 		return new SaleCost(filament, accessories);
 	}
 
+	/** Usuarios del panel que pueden figurar como vendedor de una venta. */
+	@Transactional(readOnly = true)
+	public List<SaleResponse.Seller> sellers() {
+		return users.findAllByOrderByCreatedAtAsc().stream()
+				.filter(SaleService::canSell)
+				.map(u -> new SaleResponse.Seller(u.getUsername(), u.getName(), u.getRole()))
+				.toList();
+	}
+
+	/** Vendedor elegido (si no se eligió, quien registra la venta). */
+	private User sellerOf(String username, User me) {
+		if (username == null || username.isBlank() || username.trim().equalsIgnoreCase(me.getUsername())) return me;
+		String message = "Ese vendedor no existe.";
+		return users.findByUsernameIgnoreCase(username.trim())
+				.filter(SaleService::canSell)
+				.orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, message, java.util.Map.of("soldBy", message)));
+	}
+
+	private static boolean canSell(User u) {
+		return UserService.ROLE_ADMIN.equals(u.getRole()) || UserService.ROLE_STAFF.equals(u.getRole())
+				|| UserService.ROLE_SELLER.equals(u.getRole());
+	}
+
 	private User currentUser(String username) {
 		return users.findByUsernameIgnoreCase(username)
 				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Tu usuario ya no existe."));
@@ -136,7 +165,7 @@ public class SaleService {
 		return new SaleResponse(s.getId(), s.getProductId(), s.getProductName(), s.getCategory(), s.getColor(),
 				s.getQuantity(), s.getUnitPrice(), null, null, null, 0, s.isStockDiscounted(),
 				s.getChannel(), s.getCustomer(), s.getNote(), null, s.getSoldAt(), s.getCreatedAt(),
-				s.getSoldBy(), s.getSoldByName());
+				s.getSoldBy(), s.getSoldByName(), s.getPaymentMethod());
 	}
 
 	private static String blankToNull(String v) {
@@ -148,6 +177,6 @@ public class SaleService {
 				s.getQuantity(), s.getUnitPrice(), s.getUnitCost(), s.getUnitFilamentCost(), s.getUnitAccessoriesCost(),
 				s.getReservePercent(), s.isStockDiscounted(),
 				s.getChannel(), s.getCustomer(), s.getNote(), s.getClosingId(), s.getSoldAt(), s.getCreatedAt(),
-				s.getSoldBy(), s.getSoldByName());
+				s.getSoldBy(), s.getSoldByName(), s.getPaymentMethod());
 	}
 }

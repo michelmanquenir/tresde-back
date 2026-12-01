@@ -26,4 +26,9 @@ public record SaleResponse(
 		Instant soldAt,
 		Instant createdAt,
 		String soldBy, // usuario que la registró (no viene en ventas antiguas)
-		String soldByName) {}
+		String soldByName,
+		String paymentMethod) { // CASH, TRANSFER o CARD (no viene en ventas antiguas)
+
+	/** Usuario del panel que puede figurar como vendedor. */
+	public record Seller(String username, String name, String role) {}
+}

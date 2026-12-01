@@ -445,7 +445,7 @@ class ApiIntegrationTests {
 		// Vende 2 de 5: precio actual por defecto y costo congelado (materia prima: 10 g × $15 = $150; la luz no cuenta en ventas)
 		String sale = mvc.perform(post("/api/admin/sales").header("Authorization", auth)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"productId\":\"figura-vendible\",\"quantity\":2,\"color\":\"#FF7A00\",\"customer\":\"Ana\"}"))
+				.content("{\"paymentMethod\":\"CASH\",\"productId\":\"figura-vendible\",\"quantity\":2,\"color\":\"#FF7A00\",\"customer\":\"Ana\"}"))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.unitPrice", is(25990)))
 				.andExpect(jsonPath("$.unitCost", is(150.0)))
@@ -459,10 +459,10 @@ class ApiIntegrationTests {
 
 		// No deja vender más que el stock
 		mvc.perform(post("/api/admin/sales").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"productId\":\"figura-vendible\",\"quantity\":4}"))
+				.content("{\"paymentMethod\":\"CASH\",\"productId\":\"figura-vendible\",\"quantity\":4}"))
 				.andExpect(status().isConflict());
 		mvc.perform(post("/api/admin/sales").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"productId\":\"figura-vendible\",\"quantity\":3,\"unitPrice\":20000}"))
+				.content("{\"paymentMethod\":\"CASH\",\"productId\":\"figura-vendible\",\"quantity\":3,\"unitPrice\":20000}"))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.unitPrice", is(20000)));
 		mvc.perform(get("/api/admin/products/figura-vendible").header("Authorization", auth))
@@ -484,7 +484,7 @@ class ApiIntegrationTests {
 
 		// Validación
 		mvc.perform(post("/api/admin/sales").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"productId\":\"figura-vendible\",\"quantity\":0}"))
+				.content("{\"paymentMethod\":\"CASH\",\"productId\":\"figura-vendible\",\"quantity\":0}"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.errors.quantity").exists());
 	}
@@ -610,7 +610,7 @@ class ApiIntegrationTests {
 				.content(json)).andExpect(status().isCreated());
 		// 2 × 25990 = 51980 · materia prima 2 × 150 = 300 · máquina 10% = 5198 · ganancia 46482
 		String sale = mvc.perform(post("/api/admin/sales").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"productId\":\"figura-cuadrada\",\"quantity\":2,\"soldAt\":\"" + soldAt + "\"}"))
+				.content("{\"paymentMethod\":\"CASH\",\"productId\":\"figura-cuadrada\",\"quantity\":2,\"soldAt\":\"" + soldAt + "\"}"))
 				.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
 		String saleId = sale.replaceAll("^\\{\"id\":([0-9]+).*", "$1");
 
@@ -654,6 +654,52 @@ class ApiIntegrationTests {
 	}
 
 	@Test
+	void ventasGuardanVendedorYMetodoDePago() throws Exception {
+		String admin = token();
+		mvc.perform(post("/api/admin/products").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content(productJson("Llavero pago", false, "[]"))).andExpect(status().isCreated()); // stock 5
+		mvc.perform(post("/api/admin/users").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Vale\",\"username\":\"vale\",\"password\":\"secreta123\",\"role\":\"SELLER\"}"))
+				.andExpect(status().isCreated());
+		String vale = loginAs("vale", "secreta123");
+
+		// Se puede elegir quién vendió
+		mvc.perform(get("/api/admin/sales/sellers").header("Authorization", admin))
+				.andExpect(jsonPath("$[*].username", hasItem("vale")))
+				.andExpect(jsonPath("$[*].username", hasItem("admin")));
+		mvc.perform(post("/api/admin/sales").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"productId\":\"llavero-pago\",\"quantity\":1,\"paymentMethod\":\"TRANSFER\",\"soldBy\":\"vale\"}"))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.paymentMethod", is("TRANSFER")))
+				.andExpect(jsonPath("$.soldBy", is("vale")))
+				.andExpect(jsonPath("$.soldByName", is("Vale")));
+		// Sin elegir: queda quien registra
+		mvc.perform(post("/api/admin/sales").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"productId\":\"llavero-pago\",\"quantity\":1,\"paymentMethod\":\"CARD\"}"))
+				.andExpect(jsonPath("$.soldBy", is("admin")));
+		// El vendedor no puede registrar a nombre de otro
+		mvc.perform(post("/api/admin/sales").header("Authorization", vale).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"productId\":\"llavero-pago\",\"quantity\":1,\"paymentMethod\":\"CASH\",\"soldBy\":\"admin\"}"))
+				.andExpect(jsonPath("$.soldBy", is("vale")));
+		// Vale ve su venta registrada por el admin y la suya
+		mvc.perform(get("/api/admin/sales").header("Authorization", vale)).andExpect(jsonPath("$", hasSize(2)));
+
+		// Validaciones
+		mvc.perform(post("/api/admin/sales").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"productId\":\"llavero-pago\",\"quantity\":1}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.paymentMethod", is("Elige el método de pago.")));
+		mvc.perform(post("/api/admin/sales").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"productId\":\"llavero-pago\",\"quantity\":1,\"paymentMethod\":\"BITCOIN\"}"))
+				.andExpect(status().isBadRequest());
+		mvc.perform(post("/api/admin/sales").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"productId\":\"llavero-pago\",\"quantity\":1,\"paymentMethod\":\"CASH\",\"soldBy\":\"nadie\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.soldBy").exists());
+		mvc.perform(get("/api/admin/sales/sellers").header("Authorization", vale)).andExpect(status().isForbidden());
+	}
+
+	@Test
 	void vendedorSoloRegistraYVeSusVentasSinCostos() throws Exception {
 		String admin = token();
 		String json = productJson("Llavero perro", false, "[]").replace("\"hidden\":false}",
@@ -670,13 +716,18 @@ class ApiIntegrationTests {
 
 		// Una venta del admin (la vendedora no debe verla)
 		mvc.perform(post("/api/admin/sales").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"productId\":\"llavero-perro\",\"quantity\":1}")).andExpect(status().isCreated());
+				.content("{\"paymentMethod\":\"CASH\",\"productId\":\"llavero-perro\",\"quantity\":1}")).andExpect(status().isCreated());
 
-		// La vendedora vende: precio de catálogo (ignora el que manda), sin costos en la respuesta
+		// La vendedora no puede hacer descuentos…
 		mvc.perform(post("/api/admin/sales").header("Authorization", vale).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"productId\":\"llavero-perro\",\"quantity\":2,\"unitPrice\":100,\"soldAt\":\"2020-01-01T12:00:00Z\"}"))
+				.content("{\"paymentMethod\":\"CASH\",\"productId\":\"llavero-perro\",\"quantity\":1,\"unitPrice\":25989}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.unitPrice").exists());
+		// …pero sí cobrar más que el catálogo; la fecha que manda se ignora y no recibe costos
+		mvc.perform(post("/api/admin/sales").header("Authorization", vale).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"paymentMethod\":\"CASH\",\"productId\":\"llavero-perro\",\"quantity\":2,\"unitPrice\":30000,\"soldAt\":\"2020-01-01T12:00:00Z\"}"))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.unitPrice", is(25990)))
+				.andExpect(jsonPath("$.unitPrice", is(30000)))
 				.andExpect(jsonPath("$.soldBy", is("vale")))
 				.andExpect(jsonPath("$.soldByName", is("Vale")))
 				.andExpect(jsonPath("$.unitCost").doesNotExist())
@@ -693,7 +744,7 @@ class ApiIntegrationTests {
 
 		// No puede vender productos ocultos
 		mvc.perform(post("/api/admin/sales").header("Authorization", vale).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"productId\":\"llavero-oculto\",\"quantity\":1}")).andExpect(status().isNotFound());
+				.content("{\"paymentMethod\":\"CASH\",\"productId\":\"llavero-oculto\",\"quantity\":1}")).andExpect(status().isNotFound());
 
 		// Todo lo demás del panel le está prohibido
 		String saleId = mvc.perform(get("/api/admin/sales").header("Authorization", vale))

@@ -37,4 +37,13 @@ public record SaleRequest(
 		String note,
 
 		/** Fecha de la venta (por defecto, ahora). */
-		Instant soldAt) {}
+		Instant soldAt,
+
+		/** CASH (efectivo), TRANSFER (transferencia) o CARD (tarjeta). */
+		@NotBlank(message = "Elige el método de pago.")
+		@Pattern(regexp = "CASH|TRANSFER|CARD", message = "Método de pago no válido.")
+		String paymentMethod,
+
+		/** Usuario que hizo la venta (por defecto, quien la registra). Un vendedor siempre se registra a sí mismo. */
+		@Size(max = 255, message = "Usuario no válido.")
+		String soldBy) {}
