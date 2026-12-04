@@ -1,6 +1,6 @@
 # tienda-tresde.back
 
-API REST de la tienda TresD: Spring Boot 4 · Java 21 · PostgreSQL · JWT.
+API REST de la tienda Mankers3DN: Spring Boot 4 · Java 21 · PostgreSQL · JWT.
 
 ## Levantar en local
 
@@ -85,7 +85,7 @@ Los errores siempre responden así: `{"message": "...", "errors": {"campo": "men
 | `DB_USER` / `DB_PASSWORD` | `tresde` / `tresde` | Credenciales de la base |
 | `JWT_SECRET` | clave de desarrollo | **Obligatorio cambiarla.** Mínimo 32 caracteres |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `admin` | Admin inicial (solo se crea si no hay usuarios) |
-| `CORS_ORIGINS` | `http://localhost:5173,https://tresde-creation.vercel.app` | Dominios del frontend |
+| `CORS_ORIGINS` | `http://localhost:5173,https://mankers3dn.vercel.app,https://tresde-creation.vercel.app` | Dominios del frontend (el antiguo se mantiene durante la migración) |
 | `PORT` | `8080` | Puerto HTTP |
 
 En el frontend publicado, define `VITE_API_URL` con la URL pública de este backend.
