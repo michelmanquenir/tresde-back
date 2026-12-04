@@ -11,6 +11,7 @@ import com.tresde_creation.tienda_tresde.back.dto.LoginResponse;
 import com.tresde_creation.tienda_tresde.back.dto.UserInfoResponse;
 import com.tresde_creation.tienda_tresde.back.model.User;
 import com.tresde_creation.tienda_tresde.back.repository.UserRepository;
+import com.tresde_creation.tienda_tresde.back.security.LoginThrottle;
 import com.tresde_creation.tienda_tresde.back.security.TokenService;
 import com.tresde_creation.tienda_tresde.back.utils.ApiException;
 
@@ -20,18 +21,29 @@ public class AuthService {
 	private final UserRepository users;
 	private final PasswordEncoder encoder;
 	private final TokenService tokens;
+	private final LoginThrottle throttle;
+	/** Hash de relleno: si el usuario no existe se compara igual, así la respuesta tarda lo mismo. */
+	private final String dummyHash;
 
-	public AuthService(UserRepository users, PasswordEncoder encoder, TokenService tokens) {
+	public AuthService(UserRepository users, PasswordEncoder encoder, TokenService tokens, LoginThrottle throttle) {
 		this.users = users;
 		this.encoder = encoder;
 		this.tokens = tokens;
+		this.throttle = throttle;
+		this.dummyHash = encoder.encode("contraseña-de-relleno");
 	}
 
 	@Transactional(readOnly = true)
-	public LoginResponse login(LoginRequest request) {
-		User user = users.findByUsernameIgnoreCase(request.username().trim())
-				.filter(u -> encoder.matches(request.password(), u.getPasswordHash()))
-				.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Usuario o contraseña incorrectos."));
+	public LoginResponse login(LoginRequest request, String ip) {
+		String username = request.username().trim();
+		throttle.check(username, ip); // 429 si hubo demasiados intentos fallidos
+		User user = users.findByUsernameIgnoreCase(username).orElse(null);
+		boolean ok = encoder.matches(request.password(), user == null ? dummyHash : user.getPasswordHash());
+		if (user == null || !ok) {
+			throttle.failed(username, ip);
+			throw new ApiException(HttpStatus.UNAUTHORIZED, "Usuario o contraseña incorrectos.");
+		}
+		throttle.succeeded(username, ip);
 		return sessionFor(user);
 	}
 

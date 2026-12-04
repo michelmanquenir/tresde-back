@@ -87,6 +87,25 @@ class ApiIntegrationTests {
 	}
 
 	@Test
+	void loginSeBloqueaTrasVariosIntentosFallidos() throws Exception {
+		String bad = "{\"username\":\"admin\",\"password\":\"mala\"}";
+		for (int i = 0; i < 5; i++) {
+			mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(bad))
+					.andExpect(status().isUnauthorized());
+		}
+		// El 6.º intento (aunque sea con la contraseña correcta) queda bloqueado un rato
+		mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"admin\",\"password\":\"admin\"}"))
+				.andExpect(status().isTooManyRequests())
+				.andExpect(jsonPath("$.message", startsWith("Demasiados intentos fallidos.")));
+		// Un usuario inexistente responde igual que una contraseña mala (no revela qué usuarios existen)
+		mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"nadie\",\"password\":\"x\"}"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.message", is("Usuario o contraseña incorrectos.")));
+	}
+
+	@Test
 	void loginYPermisos() throws Exception {
 		mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"username\":\"admin\",\"password\":\"mala\"}"))

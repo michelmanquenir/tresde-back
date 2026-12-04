@@ -13,6 +13,7 @@ import com.tresde_creation.tienda_tresde.back.dto.LoginResponse;
 import com.tresde_creation.tienda_tresde.back.dto.UserInfoResponse;
 import com.tresde_creation.tienda_tresde.back.service.AuthService;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 @RestController
@@ -26,8 +27,9 @@ public class AuthController {
 	}
 
 	@PostMapping("/login")
-	public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-		return authService.login(request);
+	public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+		// IP del cliente (detrás del proxy de Render se toma de X-Forwarded-For, ver server.forward-headers-strategy)
+		return authService.login(request, http.getRemoteAddr());
 	}
 
 	/** Renueva la sesión: requiere un token vigente. */
