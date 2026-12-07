@@ -95,13 +95,6 @@ public class ProductService {
 	}
 
 	@Transactional
-	public ProductResponse setStock(String id, int stock) {
-		Product product = find(id);
-		product.setStock(stock);
-		return toResponse(product);
-	}
-
-	@Transactional
 	public ProductResponse setHidden(String id, boolean hidden) {
 		Product product = find(id);
 		product.setHidden(hidden);
@@ -138,6 +131,7 @@ public class ProductService {
 			Product product = new Product(id);
 			product.setRating(item.rating());
 			apply(product, item.toProductRequest());
+			product.setStock(item.stock() == null ? 0 : item.stock()); // restaurar un respaldo conserva su stock
 			saved.add(products.save(product));
 		}
 
@@ -183,7 +177,7 @@ public class ProductService {
 		p.setNew(Boolean.TRUE.equals(req.isNew()));
 		p.setBestSeller(Boolean.TRUE.equals(req.bestSeller()));
 		p.setHidden(Boolean.TRUE.equals(req.hidden()));
-		if (req.stock() != null) p.setStock(req.stock()); // null: se conserva (un producto nuevo parte en 0)
+		// El stock no se toca aquí: solo cambia con entregas aceptadas y ventas (un producto nuevo parte en 0)
 		ProductCost cost = req.cost();
 		p.setGrams(cost == null ? null : cost.grams());
 		p.setBatchHours(cost == null ? null : cost.batchHours());

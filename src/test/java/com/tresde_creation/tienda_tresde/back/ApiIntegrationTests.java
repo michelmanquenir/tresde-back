@@ -26,6 +26,9 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+
+import com.tresde_creation.tienda_tresde.back.model.Product;
+import com.tresde_creation.tienda_tresde.back.repository.ProductRepository;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
@@ -44,6 +47,16 @@ class ApiIntegrationTests {
 
 	@Autowired
 	MockMvc mvc;
+
+	@Autowired
+	ProductRepository productRepository;
+
+	/** En los tests se pone stock directo (en la app solo llega con entregas aceptadas). */
+	private void giveStock(String productId, int stock) {
+		Product p = productRepository.findById(productId).orElseThrow();
+		p.setStock(stock);
+		productRepository.save(p);
+	}
 
 	private String token() throws Exception {
 		String body = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
@@ -371,22 +384,17 @@ class ApiIntegrationTests {
 		mvc.perform(post("/api/admin/products").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
 				.content(productJson("Figura con stock", false, "[]")))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.stock", is(5)));
+				.andExpect(jsonPath("$.stock", is(0))); // el stock enviado se ignora: parte en 0
 
 		// La tienda ve el stock
+		giveStock("figura-con-stock", 5);
 		mvc.perform(get("/api/products/figura-con-stock")).andExpect(jsonPath("$.stock", is(5)));
 
-		// Cambio rápido desde la lista del panel
-		mvc.perform(patch("/api/admin/products/figura-con-stock/stock").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"stock\":2}")).andExpect(status().isUnauthorized());
+		// Ya no existe el cambio manual de stock: solo entregas aceptadas y ventas lo mueven
+		giveStock("figura-con-stock", 2);
 		mvc.perform(patch("/api/admin/products/figura-con-stock/stock").header("Authorization", auth)
-				.contentType(MediaType.APPLICATION_JSON).content("{\"stock\":2}"))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.stock", is(2)));
-		mvc.perform(patch("/api/admin/products/figura-con-stock/stock").header("Authorization", auth)
-				.contentType(MediaType.APPLICATION_JSON).content("{\"stock\":-1}"))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.errors.stock", is("El stock no puede ser negativo.")));
+				.contentType(MediaType.APPLICATION_JSON).content("{\"stock\":50}"))
+				.andExpect(status().is4xxClientError());
 
 		// Un producto nuevo sin stock parte en 0 (las unidades llegan con una entrega)
 		mvc.perform(post("/api/admin/products").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
@@ -394,10 +402,10 @@ class ApiIntegrationTests {
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.stock", is(0)));
 
-		// Editar sin mandar stock conserva el actual (no pisa ventas ni entregas aceptadas)
+		// Editar (aunque mande stock) conserva el actual: no pisa ventas ni entregas aceptadas
 		mvc.perform(put("/api/admin/products/figura-con-stock").header("Authorization", auth)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content(productJson("Figura con stock", false, "[]").replace("\"stock\":5,", "")))
+				.content(productJson("Figura con stock", false, "[]").replace("\"stock\":5,", "\"stock\":99,")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.stock", is(2)));
 	}
@@ -458,6 +466,7 @@ class ApiIntegrationTests {
 				"\"hidden\":false,\"cost\":{\"grams\":10,\"batchHours\":2,\"batchPieces\":1}}");
 		mvc.perform(post("/api/admin/products").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
 				.content(json)).andExpect(status().isCreated());
+		giveStock("figura-vendible", 5);
 
 		mvc.perform(get("/api/admin/sales")).andExpect(status().isUnauthorized());
 
@@ -627,6 +636,7 @@ class ApiIntegrationTests {
 				"\"hidden\":false,\"cost\":{\"grams\":10,\"batchHours\":2,\"batchPieces\":1}}");
 		mvc.perform(post("/api/admin/products").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
 				.content(json)).andExpect(status().isCreated());
+		giveStock("figura-cuadrada", 5);
 		// 2 × 25990 = 51980 · materia prima 2 × 150 = 300 · máquina 10% = 5198 · ganancia 46482
 		String sale = mvc.perform(post("/api/admin/sales").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"paymentMethod\":\"CASH\",\"productId\":\"figura-cuadrada\",\"quantity\":2,\"soldAt\":\"" + soldAt + "\"}"))
@@ -677,6 +687,7 @@ class ApiIntegrationTests {
 		String admin = token();
 		mvc.perform(post("/api/admin/products").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
 				.content(productJson("Llavero pago", false, "[]"))).andExpect(status().isCreated()); // stock 5
+		giveStock("llavero-pago", 5);
 		mvc.perform(post("/api/admin/users").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Vale\",\"username\":\"vale\",\"password\":\"secreta123\",\"role\":\"SELLER\"}"))
 				.andExpect(status().isCreated());
@@ -725,8 +736,10 @@ class ApiIntegrationTests {
 				"\"hidden\":false,\"cost\":{\"grams\":10,\"batchHours\":2,\"batchPieces\":1}}");
 		mvc.perform(post("/api/admin/products").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
 				.content(json)).andExpect(status().isCreated()); // stock 5, precio 25990
+		giveStock("llavero-perro", 5);
 		mvc.perform(post("/api/admin/products").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
 				.content(productJson("Llavero oculto", true, "[]"))).andExpect(status().isCreated());
+		giveStock("llavero-oculto", 5);
 		mvc.perform(post("/api/admin/users").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Vale\",\"username\":\"vale\",\"password\":\"secreta123\",\"role\":\"SELLER\"}"))
 				.andExpect(status().isCreated())
@@ -783,6 +796,7 @@ class ApiIntegrationTests {
 		String admin = token();
 		mvc.perform(post("/api/admin/products").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
 				.content(productJson("Llavero gato", false, "[]"))).andExpect(status().isCreated()); // stock 5
+		giveStock("llavero-gato", 5);
 		mvc.perform(post("/api/admin/users").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"Pedro\",\"username\":\"pedro\",\"password\":\"secreta123\",\"role\":\"STAFF\"}"))
 				.andExpect(status().isCreated());
