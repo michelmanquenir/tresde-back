@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.tresde_creation.tienda_tresde.back.dto.SaleBatchRequest;
 import com.tresde_creation.tienda_tresde.back.dto.SaleRequest;
 import com.tresde_creation.tienda_tresde.back.dto.SaleResponse;
 import com.tresde_creation.tienda_tresde.back.service.SaleService;
@@ -50,6 +51,13 @@ public class AdminSalesController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public SaleResponse create(@Valid @RequestBody SaleRequest request, @AuthenticationPrincipal Jwt jwt) {
 		return saleService.create(request, jwt.getSubject());
+	}
+
+	/** Venta con varios productos (carrito): se guardan todas las líneas o ninguna. */
+	@PostMapping("/batch")
+	@ResponseStatus(HttpStatus.CREATED)
+	public List<SaleResponse> createBatch(@Valid @RequestBody SaleBatchRequest request, @AuthenticationPrincipal Jwt jwt) {
+		return saleService.createBatch(request, jwt.getSubject());
 	}
 
 	@DeleteMapping("/{id}")

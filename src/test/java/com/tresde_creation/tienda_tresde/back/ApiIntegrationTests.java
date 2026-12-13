@@ -881,4 +881,63 @@ class ApiIntegrationTests {
 		mvc.perform(get("/api/admin/deliveries").param("status", "ACCEPTED").header("Authorization", admin))
 				.andExpect(jsonPath("$", hasSize(1)));
 	}
+
+	@Test
+	void ventaConVariosProductosSeGuardaCompletaONada() throws Exception {
+		String admin = token();
+		mvc.perform(post("/api/admin/products").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content(productJson("Carro uno", false, "[]"))).andExpect(status().isCreated());
+		mvc.perform(post("/api/admin/products").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content(productJson("Carro dos", false, "[]"))).andExpect(status().isCreated());
+		giveStock("carro-uno", 5);
+		giveStock("carro-dos", 2);
+
+		// Dos productos en una venta: misma forma de pago, cliente y canal para ambas líneas
+		mvc.perform(post("/api/admin/sales/batch").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"paymentMethod":"TRANSFER","channel":"Feria","customer":"Ana",
+						 "items":[{"productId":"carro-uno","quantity":2},{"productId":"carro-dos","quantity":1,"unitPrice":30000}]}"""))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$", hasSize(2)))
+				.andExpect(jsonPath("$[0].productId", is("carro-uno")))
+				.andExpect(jsonPath("$[0].paymentMethod", is("TRANSFER")))
+				.andExpect(jsonPath("$[1].unitPrice", is(30000)))
+				.andExpect(jsonPath("$[1].customer", is("Ana")));
+		mvc.perform(get("/api/admin/products/carro-uno").header("Authorization", admin)).andExpect(jsonPath("$.stock", is(3)));
+		mvc.perform(get("/api/admin/products/carro-dos").header("Authorization", admin)).andExpect(jsonPath("$.stock", is(1)));
+
+		// Si una línea no tiene stock suficiente no se guarda ninguna (ni descuenta stock)
+		mvc.perform(post("/api/admin/sales/batch").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"paymentMethod":"CASH","items":[{"productId":"carro-uno","quantity":1},{"productId":"carro-dos","quantity":5}]}"""))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.message", containsString("Carro dos")));
+		mvc.perform(get("/api/admin/products/carro-uno").header("Authorization", admin)).andExpect(jsonPath("$.stock", is(3)));
+
+		// Validaciones: sin productos, sin método de pago
+		mvc.perform(post("/api/admin/sales/batch").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"paymentMethod\":\"CASH\",\"items\":[]}"))
+				.andExpect(status().isBadRequest());
+		mvc.perform(post("/api/admin/sales/batch").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"items\":[{\"productId\":\"carro-uno\",\"quantity\":1}]}"))
+				.andExpect(status().isBadRequest());
+
+		// El vendedor puede usar la venta múltiple, pero no bajar el precio en ninguna línea (se marca la línea)
+		mvc.perform(post("/api/admin/users").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Luisa\",\"username\":\"luisa\",\"password\":\"secreta123\",\"role\":\"SELLER\"}"))
+				.andExpect(status().isCreated());
+		String lu = loginAs("luisa", "secreta123");
+		mvc.perform(post("/api/admin/sales/batch").header("Authorization", lu).contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"paymentMethod":"CARD","items":[{"productId":"carro-uno","quantity":1},{"productId":"carro-dos","quantity":1,"unitPrice":100}]}"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors['items[1].unitPrice']", containsString("Carro dos")));
+		mvc.perform(get("/api/admin/products/carro-uno").header("Authorization", admin)).andExpect(jsonPath("$.stock", is(3)));
+		mvc.perform(post("/api/admin/sales/batch").header("Authorization", lu).contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"paymentMethod":"CARD","items":[{"productId":"carro-uno","quantity":1},{"productId":"carro-dos","quantity":1}]}"""))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$[0].soldBy", is("luisa")))
+				.andExpect(jsonPath("$[1].soldBy", is("luisa")));
+	}
 }

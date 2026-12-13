@@ -55,7 +55,7 @@ Requieren el header `Authorization: Bearer <token>` y el rol ADMIN.
 
 ### Rol vendedor (SELLER)
 
-Solo puede `GET` y `POST /api/admin/sales`; todo lo demás del panel responde 403.
+Solo puede `GET` y `POST /api/admin/sales` (y `POST /api/admin/sales/batch`, venta con varios productos: se guardan todas las líneas o ninguna); todo lo demás del panel responde 403.
 Vende productos publicados, a precio de catálogo o mayor (menos responde 400) y con la fecha de hoy (la fecha que envíe se ignora).
 Solo ve sus propias ventas y sin costos, % de máquina ni cuadratura. Cada venta guarda quién la registró (`soldBy`, `soldByName`).
 

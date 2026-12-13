@@ -46,7 +46,7 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.PUT, "/api/admin/settings/**").hasRole("ADMIN")
 						// Vendedores (SELLER): solo registrar ventas y ver las suyas (anular, no)
 						.requestMatchers(HttpMethod.GET, "/api/admin/sales").hasAnyRole("ADMIN", "STAFF", "SELLER")
-						.requestMatchers(HttpMethod.POST, "/api/admin/sales").hasAnyRole("ADMIN", "STAFF", "SELLER")
+						.requestMatchers(HttpMethod.POST, "/api/admin/sales", "/api/admin/sales/batch").hasAnyRole("ADMIN", "STAFF", "SELLER")
 						.requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "STAFF")
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(oauth -> oauth

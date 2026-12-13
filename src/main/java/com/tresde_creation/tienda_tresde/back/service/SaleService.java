@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.tresde_creation.tienda_tresde.back.dto.SaleBatchRequest;
 import com.tresde_creation.tienda_tresde.back.dto.SaleRequest;
 import com.tresde_creation.tienda_tresde.back.dto.SaleResponse;
 import com.tresde_creation.tienda_tresde.back.model.CostSettings;
@@ -78,7 +79,7 @@ public class SaleService {
 		}
 		// El vendedor puede cobrar más (a veces varía el producto), pero no hacer descuentos
 		if (seller && req.unitPrice() != null && req.unitPrice() < product.getPrice()) {
-			String message = "No puedes vender bajo el precio de catálogo ($" + product.getPrice() + ").";
+			String message = "No puedes vender \"" + product.getName() + "\" bajo el precio de catálogo ($" + product.getPrice() + ").";
 			throw new ApiException(HttpStatus.BAD_REQUEST, message, java.util.Map.of("unitPrice", message));
 		}
 		CostSettings settings = costSettings.findById(CostSettings.SINGLETON_ID).orElse(null);
@@ -102,6 +103,27 @@ public class SaleService {
 		product.setStock(product.getStock() - req.quantity());
 		Sale saved = sales.save(s);
 		return seller ? toSellerResponse(saved) : toResponse(saved);
+	}
+
+	/**
+	 * Venta con varios productos: registra una venta por línea dentro de la misma transacción.
+	 * Si una línea falla (sin stock, precio bajo catálogo…) no se guarda ninguna.
+	 * Los errores por campo se devuelven como "items[i].campo" para marcar la línea en el formulario.
+	 */
+	@Transactional
+	public List<SaleResponse> createBatch(SaleBatchRequest req, String username) {
+		List<SaleResponse> saved = new java.util.ArrayList<>();
+		for (int i = 0; i < req.items().size(); i++) {
+			try {
+				saved.add(create(req.toSaleRequest(req.items().get(i)), username));
+			} catch (ApiException e) {
+				java.util.Map<String, String> fields = new java.util.LinkedHashMap<>();
+				String prefix = "items[" + i + "].";
+				e.getFieldErrors().forEach((k, v) -> fields.put(prefix + k, v));
+				throw new ApiException(e.getStatus(), e.getMessage(), fields);
+			}
+		}
+		return saved;
 	}
 
 	/** Anula una venta. Si había descontado stock y el producto sigue existiendo, lo devuelve. */
