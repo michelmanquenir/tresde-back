@@ -43,6 +43,7 @@ public class SecurityConfig {
 						// Trabajadores (STAFF): todo el panel menos usuarios, cuadraturas y cambiar la configuración de costos
 						.requestMatchers("/api/admin/users/**").hasRole("ADMIN")
 						.requestMatchers("/api/admin/closings/**").hasRole("ADMIN")
+						.requestMatchers(HttpMethod.POST, "/api/admin/products/stock-adjust").hasRole("ADMIN")
 						.requestMatchers(HttpMethod.PUT, "/api/admin/settings/**").hasRole("ADMIN")
 						// Vendedores (SELLER): solo registrar ventas y ver las suyas (anular, no)
 						.requestMatchers(HttpMethod.GET, "/api/admin/sales").hasAnyRole("ADMIN", "STAFF", "SELLER")

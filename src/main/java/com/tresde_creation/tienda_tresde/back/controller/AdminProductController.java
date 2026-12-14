@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.tresde_creation.tienda_tresde.back.dto.ImportProductRequest;
 import com.tresde_creation.tienda_tresde.back.dto.ProductRequest;
 import com.tresde_creation.tienda_tresde.back.dto.ProductResponse;
+import com.tresde_creation.tienda_tresde.back.dto.StockAdjustRequest;
 import com.tresde_creation.tienda_tresde.back.dto.VisibilityRequest;
 import com.tresde_creation.tienda_tresde.back.service.ProductService;
 
@@ -63,6 +64,12 @@ public class AdminProductController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void delete(@PathVariable String id) {
 		productService.delete(id);
+	}
+
+	/** Ajuste manual de stock (solo administrador): fija la cantidad exacta de cada producto. */
+	@PostMapping("/stock-adjust")
+	public List<ProductResponse> adjustStock(@Valid @RequestBody StockAdjustRequest request) {
+		return productService.adjustStock(request);
 	}
 
 	/** Reemplaza todo el catálogo por el contenido de un respaldo JSON. */

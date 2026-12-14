@@ -411,6 +411,43 @@ class ApiIntegrationTests {
 	}
 
 	@Test
+	void ajusteManualDeStockSoloAdmin() throws Exception {
+		String auth = token();
+		for (String name : new String[] { "Ajuste uno", "Ajuste dos" })
+			mvc.perform(post("/api/admin/products").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+					.content(productJson(name, false, "[]"))).andExpect(status().isCreated());
+		giveStock("ajuste-uno", 7);
+		giveStock("ajuste-dos", 3);
+
+		// Reinicio: fija las cantidades exactas
+		mvc.perform(post("/api/admin/products/stock-adjust").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"items\":[{\"productId\":\"ajuste-uno\",\"stock\":0},{\"productId\":\"ajuste-dos\",\"stock\":12}]}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(2)));
+		mvc.perform(get("/api/products/ajuste-uno")).andExpect(jsonPath("$.stock", is(0)));
+		mvc.perform(get("/api/products/ajuste-dos")).andExpect(jsonPath("$.stock", is(12)));
+
+		// Negativo -> 400; producto inexistente -> 404 y no cambia ninguno
+		mvc.perform(post("/api/admin/products/stock-adjust").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"items\":[{\"productId\":\"ajuste-uno\",\"stock\":-1}]}"))
+				.andExpect(status().isBadRequest());
+		mvc.perform(post("/api/admin/products/stock-adjust").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"items\":[{\"productId\":\"ajuste-dos\",\"stock\":1},{\"productId\":\"no-existe\",\"stock\":1}]}"))
+				.andExpect(status().isNotFound());
+		mvc.perform(get("/api/products/ajuste-dos")).andExpect(jsonPath("$.stock", is(12)));
+
+		// Un trabajador no puede ajustar
+		mvc.perform(post("/api/admin/users").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Bodega\",\"username\":\"bodeguero\",\"password\":\"secreta123\",\"role\":\"STAFF\"}"))
+				.andExpect(status().isCreated());
+		String staff = loginAs("bodeguero", "secreta123");
+		mvc.perform(post("/api/admin/products/stock-adjust").header("Authorization", staff).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"items\":[{\"productId\":\"ajuste-uno\",\"stock\":99}]}"))
+				.andExpect(status().isForbidden());
+		mvc.perform(get("/api/products/ajuste-uno")).andExpect(jsonPath("$.stock", is(0)));
+	}
+
+	@Test
 	void productoNuevoSeEntregaYSumaAlAceptar() throws Exception {
 		String admin = token();
 		mvc.perform(post("/api/admin/users").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)

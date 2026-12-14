@@ -51,6 +51,7 @@ Requieren el header `Authorization: Bearer <token>` y el rol ADMIN.
 | PATCH | `/api/admin/products/{id}/visibility` | `{hidden: true/false}` |
 | DELETE | `/api/admin/products/{id}` | Eliminar (borra también sus fotos) |
 | POST | `/api/admin/products/import` | Reemplaza todo el catálogo con un JSON exportado |
+| POST | `/api/admin/products/stock-adjust` | Solo ADMIN: fija el stock exacto de varios productos (reinicio o corrección; todo o nada) |
 | POST | `/api/admin/images` | Subir foto (multipart, campo `file`, máx. 5 MB) → `{id, url}` |
 
 ### Rol vendedor (SELLER)

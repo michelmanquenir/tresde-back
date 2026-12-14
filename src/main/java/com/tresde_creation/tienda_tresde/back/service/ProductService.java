@@ -14,6 +14,7 @@ import com.tresde_creation.tienda_tresde.back.dto.ImportProductRequest;
 import com.tresde_creation.tienda_tresde.back.dto.ProductCost;
 import com.tresde_creation.tienda_tresde.back.dto.ProductRequest;
 import com.tresde_creation.tienda_tresde.back.dto.ProductResponse;
+import com.tresde_creation.tienda_tresde.back.dto.StockAdjustRequest;
 import com.tresde_creation.tienda_tresde.back.dto.AccessoryUse;
 import com.tresde_creation.tienda_tresde.back.model.Product;
 import com.tresde_creation.tienda_tresde.back.model.ProductAccessory;
@@ -107,6 +108,28 @@ public class ProductService {
 		List<String> before = List.copyOf(product.getImages());
 		products.delete(product);
 		deleteUnusedImages(before, List.of(), id);
+	}
+
+	/**
+	 * Fija el stock exacto de varios productos (ajuste o reinicio de mercadería desde el inventario).
+	 * Todo o nada: si un producto no existe no se cambia ninguno.
+	 */
+	@Transactional
+	public List<ProductResponse> adjustStock(StockAdjustRequest request) {
+		Map<String, Integer> wanted = new LinkedHashMap<>();
+		for (StockAdjustRequest.Item item : request.items()) {
+			if (wanted.put(item.productId(), item.stock()) != null)
+				throw ApiException.badRequest("El producto \"" + item.productId() + "\" viene repetido.");
+		}
+		List<Product> found = products.findAllById(wanted.keySet());
+		if (found.size() != wanted.size()) {
+			Set<String> existing = new HashSet<>();
+			found.forEach(p -> existing.add(p.getId()));
+			String missing = wanted.keySet().stream().filter(id -> !existing.contains(id)).findFirst().orElse("");
+			throw ApiException.notFound("Producto no encontrado: " + missing);
+		}
+		found.forEach(p -> p.setStock(wanted.get(p.getId())));
+		return found.stream().map(this::toResponse).toList();
 	}
 
 	/** Reemplaza todo el catálogo (para importar un respaldo JSON exportado desde el panel). */
