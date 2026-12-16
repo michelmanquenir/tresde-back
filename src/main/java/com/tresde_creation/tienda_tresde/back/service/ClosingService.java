@@ -42,7 +42,7 @@ public class ClosingService {
 	public ClosingsOverview overview() {
 		int price = settings.findById(CostSettings.SINGLETON_ID).map(CostSettings::getMachinePrice).orElse(0);
 		double recovered = closings.totalMachineWithdrawn();
-		return new ClosingsOverview(price, recovered, Math.max(0, price - recovered), sales.countByClosingIdIsNull(),
+		return new ClosingsOverview(price, recovered, Math.max(0, price - recovered), sales.countPendingOrders(),
 				closings.findAllByOrderByPeriodToDescIdDesc().stream().map(ClosingService::toResponse).toList());
 	}
 
@@ -107,7 +107,9 @@ public class ClosingService {
 			else materials += s.getUnitCost() * s.getQuantity();
 			if (from == null || s.getSoldAt().isBefore(from)) from = s.getSoldAt();
 		}
-		return new Totals(from, list.size(), units, revenue, materials, machine, revenue - materials - machine, withoutCost);
+		// Una venta con varios productos cuenta como una
+		int count = (int) list.stream().map(s -> s.getOrderId() != null ? s.getOrderId() : "venta-" + s.getId()).distinct().count();
+		return new Totals(from, count, units, revenue, materials, machine, revenue - materials - machine, withoutCost);
 	}
 
 	private static ClosingResponse toResponse(Closing c) {

@@ -930,7 +930,7 @@ class ApiIntegrationTests {
 		giveStock("carro-dos", 2);
 
 		// Dos productos en una venta: misma forma de pago, cliente y canal para ambas líneas
-		mvc.perform(post("/api/admin/sales/batch").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+		String batch = mvc.perform(post("/api/admin/sales/batch").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
 				.content("""
 						{"paymentMethod":"TRANSFER","channel":"Feria","customer":"Ana",
 						 "items":[{"productId":"carro-uno","quantity":2},{"productId":"carro-dos","quantity":1,"unitPrice":30000}]}"""))
@@ -939,9 +939,24 @@ class ApiIntegrationTests {
 				.andExpect(jsonPath("$[0].productId", is("carro-uno")))
 				.andExpect(jsonPath("$[0].paymentMethod", is("TRANSFER")))
 				.andExpect(jsonPath("$[1].unitPrice", is(30000)))
-				.andExpect(jsonPath("$[1].customer", is("Ana")));
+				.andExpect(jsonPath("$[1].customer", is("Ana")))
+				.andExpect(jsonPath("$[0].orderId").exists())
+				.andReturn().getResponse().getContentAsString();
+		// Ambas líneas son la misma venta: mismo número y misma hora
+		String orderId = com.jayway.jsonpath.JsonPath.read(batch, "$[0].orderId");
+		org.junit.jupiter.api.Assertions.assertEquals(orderId, com.jayway.jsonpath.JsonPath.read(batch, "$[1].orderId"));
+		org.junit.jupiter.api.Assertions.assertEquals((String) com.jayway.jsonpath.JsonPath.read(batch, "$[0].soldAt"),
+				com.jayway.jsonpath.JsonPath.read(batch, "$[1].soldAt"));
 		mvc.perform(get("/api/admin/products/carro-uno").header("Authorization", admin)).andExpect(jsonPath("$.stock", is(3)));
 		mvc.perform(get("/api/admin/products/carro-dos").header("Authorization", admin)).andExpect(jsonPath("$.stock", is(1)));
+
+		// Anular la venta completa devuelve el stock de todos sus productos; se vuelve a registrar para seguir
+		mvc.perform(delete("/api/admin/sales/orders/" + orderId).header("Authorization", admin)).andExpect(status().isNoContent());
+		mvc.perform(get("/api/admin/products/carro-uno").header("Authorization", admin)).andExpect(jsonPath("$.stock", is(5)));
+		mvc.perform(get("/api/admin/products/carro-dos").header("Authorization", admin)).andExpect(jsonPath("$.stock", is(2)));
+		mvc.perform(delete("/api/admin/sales/orders/" + orderId).header("Authorization", admin)).andExpect(status().isNotFound());
+		giveStock("carro-uno", 3);
+		giveStock("carro-dos", 1);
 
 		// Si una línea no tiene stock suficiente no se guarda ninguna (ni descuenta stock)
 		mvc.perform(post("/api/admin/sales/batch").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)

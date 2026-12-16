@@ -60,6 +60,13 @@ public class AdminSalesController {
 		return saleService.createBatch(request, jwt.getSubject());
 	}
 
+	/** Anula una venta con varios productos completa. */
+	@DeleteMapping("/orders/{orderId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void deleteOrder(@PathVariable String orderId) {
+		saleService.deleteOrder(orderId);
+	}
+
 	@DeleteMapping("/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void delete(@PathVariable Long id) {

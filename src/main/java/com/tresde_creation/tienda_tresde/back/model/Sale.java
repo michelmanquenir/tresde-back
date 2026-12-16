@@ -71,6 +71,10 @@ public class Sale {
 	@Column(name = "payment_method")
 	private String paymentMethod;
 
+	/** Une las filas de una misma venta con varios productos (null en ventas antiguas). */
+	@Column(name = "order_id")
+	private String orderId;
+
 	@Column(name = "created_at")
 	private Instant createdAt;
 
@@ -123,6 +127,8 @@ public class Sale {
 	public String getSoldByName() { return soldByName; }
 	public String getPaymentMethod() { return paymentMethod; }
 	public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+	public String getOrderId() { return orderId; }
+	public void setOrderId(String orderId) { this.orderId = orderId; }
 
 	public void setSoldBy(User user) {
 		this.soldBy = user == null ? null : user.getUsername();

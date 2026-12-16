@@ -63,6 +63,11 @@ public class SaleService {
 	 */
 	@Transactional
 	public SaleResponse create(SaleRequest req, String username) {
+		return create(req, username, null, null);
+	}
+
+	/** orderId y now: los comparte cada producto de una venta múltiple (misma venta, misma hora). */
+	private SaleResponse create(SaleRequest req, String username, String orderId, Instant now) {
 		User me = currentUser(username);
 		boolean seller = isSeller(me);
 		Product product = products.findById(req.productId())
@@ -97,7 +102,8 @@ public class SaleService {
 		s.setChannel(blankToNull(req.channel()));
 		s.setCustomer(blankToNull(req.customer()));
 		s.setNote(blankToNull(req.note()));
-		s.setSoldAt(seller ? null : req.soldAt()); // null = ahora
+		s.setSoldAt(seller || req.soldAt() == null ? now : req.soldAt()); // null = ahora
+		s.setOrderId(orderId);
 		s.setSoldBy(seller ? me : sellerOf(req.soldBy(), me));
 		s.setPaymentMethod(req.paymentMethod());
 		product.setStock(product.getStock() - req.quantity());
@@ -113,9 +119,11 @@ public class SaleService {
 	@Transactional
 	public List<SaleResponse> createBatch(SaleBatchRequest req, String username) {
 		List<SaleResponse> saved = new java.util.ArrayList<>();
+		String orderId = java.util.UUID.randomUUID().toString();
+		Instant now = Instant.now();
 		for (int i = 0; i < req.items().size(); i++) {
 			try {
-				saved.add(create(req.toSaleRequest(req.items().get(i)), username));
+				saved.add(create(req.toSaleRequest(req.items().get(i)), username, orderId, now));
 			} catch (ApiException e) {
 				java.util.Map<String, String> fields = new java.util.LinkedHashMap<>();
 				String prefix = "items[" + i + "].";
@@ -138,6 +146,18 @@ public class SaleService {
 			products.findById(s.getProductId()).ifPresent(p -> p.setStock(p.getStock() + s.getQuantity()));
 		}
 		sales.delete(s);
+	}
+
+	/** Anula una venta completa (todos sus productos). Todo o nada: si una línea ya está cuadrada no se anula ninguna. */
+	@Transactional
+	public void deleteOrder(String orderId) {
+		List<Sale> lines = sales.findByOrderId(orderId);
+		if (lines.isEmpty()) throw ApiException.notFound("Venta no encontrada.");
+		if (lines.stream().anyMatch(s -> s.getClosingId() != null)) {
+			throw new ApiException(HttpStatus.CONFLICT,
+					"Esta venta ya está en una cuadratura. Anula esa cuadratura primero si necesitas corregirla.");
+		}
+		lines.forEach(s -> delete(s.getId()));
 	}
 
 	/** Materia prima de una unidad (filamento + accesorios), sin luz. null si el producto no tiene esos datos. */
@@ -187,7 +207,7 @@ public class SaleService {
 		return new SaleResponse(s.getId(), s.getProductId(), s.getProductName(), s.getCategory(), s.getColor(),
 				s.getQuantity(), s.getUnitPrice(), null, null, null, 0, s.isStockDiscounted(),
 				s.getChannel(), s.getCustomer(), s.getNote(), null, s.getSoldAt(), s.getCreatedAt(),
-				s.getSoldBy(), s.getSoldByName(), s.getPaymentMethod());
+				s.getSoldBy(), s.getSoldByName(), s.getPaymentMethod(), s.getOrderId());
 	}
 
 	private static String blankToNull(String v) {
@@ -199,6 +219,6 @@ public class SaleService {
 				s.getQuantity(), s.getUnitPrice(), s.getUnitCost(), s.getUnitFilamentCost(), s.getUnitAccessoriesCost(),
 				s.getReservePercent(), s.isStockDiscounted(),
 				s.getChannel(), s.getCustomer(), s.getNote(), s.getClosingId(), s.getSoldAt(), s.getCreatedAt(),
-				s.getSoldBy(), s.getSoldByName(), s.getPaymentMethod());
+				s.getSoldBy(), s.getSoldByName(), s.getPaymentMethod(), s.getOrderId());
 	}
 }
